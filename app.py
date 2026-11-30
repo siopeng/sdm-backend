@@ -322,7 +322,7 @@ def _internal_sdm(with_tt=False, force_json=False):
             "enc_mode": encryption_mode
         })
 
-    if not is_fresh_scan(uid.hex(), read_ctr):
+    if not is_fresh_scan(uid.hex(), read_ctr_num):
         return "<h1>WARNING: Cloned or Replayed Tag Detected!</h1><p>This link has already been used.</p>", 403
     
     return render_template('sdm_info.html',
