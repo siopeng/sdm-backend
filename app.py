@@ -37,7 +37,7 @@ def is_fresh_scan(uid_hex, read_ctr):
     conn.close()
     return is_valid
     
-    def render_result_page(is_authentic, uid_hex, counter):
+def render_result_page(is_authentic, uid_hex, counter):
     if is_authentic:
         color = "#16a34a"
         title = "Authenticated"
