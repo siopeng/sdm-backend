@@ -36,6 +36,50 @@ def is_fresh_scan(uid_hex, read_ctr):
     cur.close()
     conn.close()
     return is_valid
+    
+    def render_result_page(is_authentic, uid_hex, counter):
+    if is_authentic:
+        color = "#16a34a"
+        title = "Authenticated"
+        message = "This product is genuine and verified."
+        logo = """
+        <svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>"""
+    else:
+        color = "#dc2626"
+        title = "Clone Detected"
+        message = "Warning: This tag link has already been used or duplicated."
+        logo = """
+        <svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="15" y1="9" x2="9" y2="15"/>
+          <line x1="9" y1="9" x2="15" y2="15"/>
+        </svg>"""
+
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; background: #f3f4f6; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }}
+    .card {{ background: white; padding: 36px 28px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.1); text-align: center; max-width: 340px; width: 90%; }}
+    h1 {{ color: {color}; margin: 16px 0 8px; font-size: 26px; }}
+    p {{ color: #4b5563; font-size: 15px; line-height: 1.5; }}
+    .meta {{ margin-top: 20px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 13px; color: #6b7280; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    {logo}
+    <h1>{title}</h1>
+    <p>{message}</p>
+    <div class="meta">Tag ID: {uid_hex.upper()}<br>Scan Count: #{counter}</div>
+  </div>
+</body>
+</html>"""
 
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import BadRequest
@@ -323,7 +367,9 @@ def _internal_sdm(with_tt=False, force_json=False):
         })
 
     if not is_fresh_scan(uid.hex(), read_ctr_num):
-        return "<h1>WARNING: Cloned or Replayed Tag Detected!</h1><p>This link has already been used.</p>", 403
+        return render_result_page(False, uid.hex(), read_ctr_num), 403
+
+    return render_result_page(True, uid.hex(), read_ctr_num)
     
     return render_template('sdm_info.html',
                            encryption_mode=encryption_mode,
