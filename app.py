@@ -4,6 +4,39 @@ import argparse
 import binascii
 import io
 
+import os
+import psycopg2
+
+def is_fresh_scan(uid_hex, read_ctr):
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return True  # Skip check if no database is connected
+
+    conn = psycopg2.connect(db_url)
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS tag_scans (
+            uid TEXT PRIMARY KEY,
+            last_counter INTEGER NOT NULL
+        );
+    """)
+    cur.execute("SELECT last_counter FROM tag_scans WHERE uid = %s;", (uid_hex,))
+    row = cur.fetchone()
+
+    if row is None:
+        cur.execute("INSERT INTO tag_scans (uid, last_counter) VALUES (%s, %s);", (uid_hex, read_ctr))
+        is_valid = True
+    elif read_ctr > row[0]:
+        cur.execute("UPDATE tag_scans SET last_counter = %s WHERE uid = %s;", (read_ctr, uid_hex))
+        is_valid = True
+    else:
+        is_valid = False
+
+    conn.commit()
+    cur.close()
+    conn.close()
+    return is_valid
+
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import BadRequest
 
@@ -289,6 +322,9 @@ def _internal_sdm(with_tt=False, force_json=False):
             "enc_mode": encryption_mode
         })
 
+    if not is_fresh_scan(uid.hex(), read_ctr):
+        return "<h1>WARNING: Cloned or Replayed Tag Detected!</h1><p>This link has already been used.</p>", 403
+    
     return render_template('sdm_info.html',
                            encryption_mode=encryption_mode,
                            picc_data_tag=picc_data_tag,
