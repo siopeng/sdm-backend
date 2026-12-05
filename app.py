@@ -432,6 +432,87 @@ def verify_iso15693():
         cur.close()
         conn.close()
 
+@app.route('/scanner')
+def scanner_page():
+    return """<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NFC Tag Scanner</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f3f4f6; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+    .card { background: white; padding: 32px 24px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.1); text-align: center; max-width: 360px; width: 90%; }
+    h1 { color: #111827; font-size: 22px; margin-bottom: 10px; }
+    p { color: #4b5563; font-size: 14px; margin-bottom: 20px; }
+    button { background: #2563eb; color: white; border: none; padding: 14px 20px; border-radius: 10px; font-size: 16px; font-weight: bold; width: 100%; cursor: pointer; }
+    button:disabled { background: #9ca3af; }
+    #status { margin-top: 16px; font-size: 14px; font-weight: bold; color: #1f2937; min-height: 20px; }
+    .divider { margin: 22px 0 14px; border-top: 1px solid #e5e7eb; padding-top: 14px; font-size: 12px; color: #6b7280; }
+    input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; box-sizing: border-box; margin-bottom: 10px; font-size: 14px; text-transform: uppercase; }
+    .secondary { background: #374151; padding: 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ISO 15693 Verifier</h1>
+    <p>Tap "Start Scanning", then hold your locked NFC tag against the back of your phone.</p>
+    <button id="scanBtn">Start Scanning</button>
+    <div id="status"></div>
+
+    <div class="divider">Or use a USB reader / manual UID</div>
+    <form action="/verify-uid" method="get">
+      <input type="text" name="uid" placeholder="Enter 16-char UID" required>
+      <button type="submit" class="secondary">Verify UID</button>
+    </form>
+  </div>
+
+  <script>
+    const scanBtn = document.getElementById('scanBtn');
+    const statusEl = document.getElementById('status');
+
+    scanBtn.addEventListener('click', async () => {
+      if (!('NDEFReader' in window)) {
+        statusEl.style.color = '#dc2626';
+        statusEl.textContent = 'Web NFC is only supported in Chrome on Android.';
+        return;
+      }
+
+      try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+        scanBtn.disabled = true;
+        scanBtn.textContent = 'Listening for Tag...';
+        statusEl.style.color = '#2563eb';
+        statusEl.textContent = 'Ready! Hold your NFC tag near the phone.';
+
+        ndef.onreading = (event) => {
+          const rawUid = event.serialNumber || '';
+          const cleanUid = rawUid.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+
+          if (!cleanUid) {
+            statusEl.style.color = '#dc2626';
+            statusEl.textContent = 'Tag detected, but no UID was returned.';
+            return;
+          }
+
+          statusEl.style.color = '#16a34a';
+          statusEl.textContent = 'Found UID: ' + cleanUid + '. Verifying...';
+          window.location.href = '/verify-uid?uid=' + encodeURIComponent(cleanUid);
+        };
+
+        ndef.onreadingerror = () => {
+          statusEl.style.color = '#dc2626';
+          statusEl.textContent = 'Could not read tag. Hold it steady and try again.';
+        };
+      } catch (err) {
+        statusEl.style.color = '#dc2626';
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    });
+  </script>
+</body>
+</html>"""
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='OTA NFC Server')
     parser.add_argument('--host', type=str, nargs='?', help='address to listen on')
