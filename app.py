@@ -381,6 +381,56 @@ def _internal_sdm(with_tt=False, force_json=False):
                            tt_status=tt_status,
                            tt_color=tt_color)
 
+@app.route('/add-iso')
+def add_iso15693():
+    uid = request.args.get('uid', '').strip().upper()
+    if not uid:
+        return "Missing UID. Use /add-iso?uid=YOUR_TAG_UID", 400
+
+    conn = psycopg2.connect(os.environ['DATABASE_URL'])
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+            ALTER TABLE tag_scans
+              ADD COLUMN IF NOT EXISTS tag_type VARCHAR(20) NOT NULL DEFAULT 'NTAG424',
+              ADD COLUMN IF NOT EXISTS status   VARCHAR(20) NOT NULL DEFAULT 'ACTIVE';
+        """)
+        cur.execute("""
+            INSERT INTO tag_scans (uid, last_counter, tag_type, status)
+            VALUES (%s, 0, 'ISO15693', 'ACTIVE')
+            ON CONFLICT (uid) DO UPDATE
+            SET tag_type = 'ISO15693', status = 'ACTIVE';
+        """, (uid,))
+        conn.commit()
+        return f"Success! ISO 15693 tag {uid} is now active in the database."
+    finally:
+        cur.close()
+        conn.close()
+
+@app.route('/verify-uid')
+def verify_iso15693():
+    uid = request.args.get('uid', '').strip().upper()
+    if not uid:
+        return render_result_page(False, "MISSING", 0), 400
+
+    conn = psycopg2.connect(os.environ['DATABASE_URL'])
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT last_counter, status FROM tag_scans WHERE UPPER(uid) = %s AND tag_type = 'ISO15693'",
+            (uid,)
+        )
+        row = cur.fetchone()
+        if row is None or row[1] != 'ACTIVE':
+            return render_result_page(False, uid, 0), 403
+
+        new_count = row[0] + 1
+        cur.execute("UPDATE tag_scans SET last_counter = %s WHERE UPPER(uid) = %s", (new_count, uid))
+        conn.commit()
+        return render_result_page(True, uid, new_count)
+    finally:
+        cur.close()
+        conn.close()
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='OTA NFC Server')
